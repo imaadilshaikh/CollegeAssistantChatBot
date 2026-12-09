@@ -289,11 +289,15 @@ class JamiaHamdardBot:
                             boost += 0.15
                 if any(k in q_low for k in ("fee", "fees", "cost", "money", "tuition")):
                     title_low = rec["title"].lower()
-                    has_fee_nums = bool(re.search(r"\b\d{5,6}\b", content_lower))
-                    if ("fee structure" in title_low or "prospectus" in title_low) and has_fee_nums:
-                        boost += 0.32
-                    elif "tenders careers distance ed" in content_lower and not has_fee_nums:
-                        boost -= 0.20
+                    has_fee_nums = bool(re.search(r"\b\d{4,6}\b", content_lower)) or "lakhs" in content_lower
+                    if ("fee" in title_low or "prospectus" in title_low) and has_fee_nums:
+                        boost += 0.35
+                    elif ("tenders careers distance ed" in content_lower or "employee login" in content_lower or "hahc hospital" in content_lower) and not has_fee_nums:
+                        boost -= 0.25
+                    if ("md/ms" in content_lower or "pg fee" in title_low) and any(
+                        pg in q_low for pg in ("md ", "ms ", "pg ", "biochemistry", "anatomy", "pathology", "surgery", "pediatrics", "medicine", "radio", "ent", "anesthesia", "ophthalmology", "orthopedics", "microbiology", "pharmacology")
+                    ):
+                        boost += 0.45
                     if not any(k in q_low for k in ("nri", "foreign", "saarc", "usd", "dollar", "international")):
                         if "$ " in rec["content"] and "inr" not in content_lower:
                             boost -= 0.08
