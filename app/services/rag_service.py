@@ -94,6 +94,13 @@ SYNONYMS = {
     "pyqps": "question",
     "paper": "question",
     "papers": "question",
+    "obstetrics": "obst",
+    "gynaecology": "gynae",
+    "gynecology": "gynae",
+    "paediatrics": "pediatrics",
+    "orthopaedics": "orthopedics",
+    "anaesthesiology": "anesthesiology",
+    "radiology": "radio",
 }
 
 
@@ -287,17 +294,24 @@ class JamiaHamdardBot:
                         boost += 0.35
                         if any(k in content_lower for k in ("mbbs", "150", "14,00", "1400000", "mcc", "neet", "md", "ms", "admission")):
                             boost += 0.15
-                if any(k in q_low for k in ("fee", "fees", "cost", "money", "tuition")):
+                if any(k in q_low for k in ("fee", "fees", "cost", "money", "tuition", "seat", "seats", "intake", "course", "courses", "details")):
                     title_low = rec["title"].lower()
                     has_fee_nums = bool(re.search(r"\b\d{4,6}\b", content_lower)) or "lakhs" in content_lower
                     if ("fee" in title_low or "prospectus" in title_low) and has_fee_nums:
-                        boost += 0.35
+                        boost += 0.38
                     elif ("tenders careers distance ed" in content_lower or "employee login" in content_lower or "hahc hospital" in content_lower) and not has_fee_nums:
                         boost -= 0.25
-                    if ("md/ms" in content_lower or "pg fee" in title_low) and any(
-                        pg in q_low for pg in ("md ", "ms ", "pg ", "biochemistry", "anatomy", "pathology", "surgery", "pediatrics", "medicine", "radio", "ent", "anesthesia", "ophthalmology", "orthopedics", "microbiology", "pharmacology")
-                    ):
-                        boost += 0.45
+                    if ("cme" in title_low or "workshop" in title_low or "conducted a" in content_lower) and not has_fee_nums:
+                        boost -= 0.18
+                    is_pg_med_query = bool(re.search(
+                        r"\b(md|ms|pg|neet[\s-]?pg|obst|gyna|pediat|paediat|ortho|radio|ent|anesthes|anaesthes|ophthalm|microbiolog|pharmacolog|patholog|biochem|anatom|community\s+medicine|stipend|himsr)\b",
+                        q_low,
+                    ))
+                    if is_pg_med_query:
+                        if "pg fee" in title_low or "pg-fee-details" in rec["url"].lower():
+                            boost += 0.55
+                        if "sanctioned intake" in title_low or ("sanctioned intake" in content_lower and ("md " in content_lower or "ms " in content_lower)):
+                            boost += 0.48
                     if not any(k in q_low for k in ("nri", "foreign", "saarc", "usd", "dollar", "international")):
                         if "$ " in rec["content"] and "inr" not in content_lower:
                             boost -= 0.08
