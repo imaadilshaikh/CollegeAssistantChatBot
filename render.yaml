@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: jamia-hamdard-chatbot
+    name: collegeassistantchatbot
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
