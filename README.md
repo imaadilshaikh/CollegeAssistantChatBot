@@ -59,16 +59,19 @@ flowchart LR
 
 | Path | Description |
 |---|---|
-| `server.py` | Multi-threaded HTTP server, static asset handler, and REST API endpoints |
-| `chatbot.py` | Hybrid RAG engine (query rewriting, vector + TF-IDF scoring, language detection, Gemini generation) |
-| `embeddings_store.py` | Builds and queries 768-d Gemini vector embeddings in `memory/embeddings.db` |
-| `memory_store.py` | SQLite persistence for sessions, messages, summaries, and user feedback |
-| `jamia_hamdard_data.csv` | Structured knowledge base (2,764 chunks from HTML pages, PDFs, and DSpace PYQPs) |
-| `static/` | Frontend assets (`index.html`, `admin.html`, `styles.css`, `app.js`, `jh-logo.png`, `favicon.ico`) |
-| `scrape_jamia_hamdard.py` | Crawler for `jamiahamdard.ac.in` HTML pages |
-| `extract_pdfs.py` | PDF text extractor (`pypdf`) for Prospectus, Fee Structure, Bylaws, and Datesheets |
-| `extract_repository_pyqps.py` | Syncs PYQP metadata from Jamia Hamdard DSpace Repository |
-| `test_chatbot.py` | Automated retrieval verification suite |
+| `server.py` | Root entrypoint wiring `CONFIG`, services, `AppState`, and the HTTP server |
+| `app/config.py` | Centralized environment configuration, paths, rate limits, and model settings |
+| `app/state.py` | Thread-safe runtime state (`AppState`: hot-reload bot, expiring admin tokens, rate limits, sync status) |
+| `app/services/rag_service.py` | Hybrid RAG engine (query rewriting, vector + TF-IDF scoring, language detection, Gemini generation) |
+| `app/services/embedding_service.py` | Builds and queries 768-d Gemini vector embeddings in `memory/embeddings.db` |
+| `app/services/memory_service.py` | SQLite persistence for sessions, messages, summaries, and user feedback |
+| `app/api/router.py` | Scalable HTTP route dispatcher with error boundaries and `CleanHTTPServer` |
+| `app/api/http_utils.py` | Shared JSON parsing, security headers, client IP extraction, and static asset serving |
+| `app/api/routes/` | Modular route handlers (`chat_routes.py`, `admin_routes.py`) |
+| `data/jamia_hamdard_data.csv` | Structured knowledge base (2,764 chunks from HTML pages, PDFs, and DSpace PYQPs) |
+| `static/` | Organized frontend (`index.html`, `admin.html`, `css/styles.css`, `js/state.js`, `js/api.js`, `js/app.js`, `assets/`) |
+| `scripts/` | Data-ingestion utilities (`scrape_website.py`, `extract_pdfs.py`, `sync_repository_pyqps.py`) |
+| `test_chatbot.py` | Automated config, router, and retrieval verification suite |
 | `render.yaml` / `Procfile` | Render.com deployment blueprint and process configuration |
 
 ---
@@ -126,16 +129,16 @@ This repository includes [render.yaml](render.yaml) and [Procfile](Procfile) for
 
 ```powershell
 # Re-crawl Jamia Hamdard web pages
-.venv\Scripts\python.exe scrape_jamia_hamdard.py
+.venv\Scripts\python.exe scripts\scrape_website.py
 
 # Extract official Prospectus, Fee, and Datesheet PDFs
-.venv\Scripts\python.exe extract_pdfs.py
+.venv\Scripts\python.exe scripts\extract_pdfs.py
 
 # Sync Previous Year Question Papers from DSpace Repository
-.venv\Scripts\python.exe extract_repository_pyqps.py
+.venv\Scripts\python.exe -m scripts.sync_repository_pyqps
 
 # Rebuild local Gemini vector embeddings
-.venv\Scripts\python.exe embeddings_store.py
+.venv\Scripts\python.exe -m app.services.embedding_service
 ```
 
 ---

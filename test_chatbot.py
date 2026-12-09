@@ -1,5 +1,12 @@
-"""Run: python test_chatbot.py - tests JamiaHamdardBot retrieval over jamia_hamdard_data.csv."""
-from chatbot import JamiaHamdardBot
+"""Run: python test_chatbot.py - tests JamiaHamdardBot retrieval, config, and API router."""
+from app.api.router import ROUTE_TABLE
+from app.config import CONFIG
+from app.services.rag_service import JamiaHamdardBot
+
+assert CONFIG.csv_path.is_file(), f"Missing dataset at {CONFIG.csv_path}"
+assert ("GET", "/api/health") in ROUTE_TABLE
+assert ("POST", "/api/chat") in ROUTE_TABLE
+assert ("POST", "/api/admin/login") in ROUTE_TABLE
 
 bot = JamiaHamdardBot()
 print(f"Loaded {len(bot.records)} chunks across {bot.unique_pages} Jamia Hamdard pages.")
@@ -24,3 +31,5 @@ for q in queries:
     print(f"{'PASS' if ok else 'FAIL'} | {q!r:55} | score={top_score:.2f} | top={top_title[:45]}")
 
 print(f"\n{passed}/{len(queries)} retrieval checks passed")
+if passed != len(queries):
+    raise SystemExit(1)

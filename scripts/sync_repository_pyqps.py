@@ -16,7 +16,8 @@ from pathlib import Path
 ROOT_COMMUNITY_ID = "af367af0-6c85-4f68-b772-d539b21b460b"
 API_BASE = "https://repository.jamiahamdard.ac.in/server/api"
 WEB_BASE = "https://repository.jamiahamdard.ac.in"
-CSV_PATH = Path(__file__).resolve().parent / "jamia_hamdard_data.csv"
+ROOT_DIR = Path(__file__).resolve().parent.parent
+CSV_PATH = ROOT_DIR / "data" / "jamia_hamdard_data.csv"
 SSL_CTX = ssl.create_default_context()
 
 

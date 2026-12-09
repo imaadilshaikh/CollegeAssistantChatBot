@@ -20,10 +20,11 @@ import urllib.request
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from embeddings_store import VectorIndex, embed_query
+from app.config import CONFIG, load_env_var
+from app.services.embedding_service import VectorIndex, embed_query
 
-DEFAULT_CSV_PATH = Path(__file__).resolve().parent / "jamia_hamdard_data.csv"
-DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+DEFAULT_CSV_PATH = CONFIG.csv_path
+DEFAULT_GEMINI_MODEL = CONFIG.gemini_model
 SSL_CTX = ssl.create_default_context()
 
 STOP_WORDS = frozenset({
@@ -97,20 +98,8 @@ SYNONYMS = {
 
 
 def load_env_key() -> str:
-    """Read GEMINI_API_KEY from environment or local .env file."""
-    key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if key:
-        return key
-    env_file = Path(__file__).resolve().parent / ".env"
-    if env_file.is_file():
-        for line in env_file.read_text(encoding="utf-8", errors="ignore").splitlines():
-            line = line.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            k, v = line.split("=", 1)
-            if k.strip() == "GEMINI_API_KEY":
-                return v.strip().strip('"').strip("'")
-    return ""
+    """Read GEMINI_API_KEY from centralized app configuration."""
+    return load_env_var("GEMINI_API_KEY")
 
 
 def preprocess(text: str) -> str:
@@ -703,7 +692,7 @@ class JamiaHamdardBot:
                     "mode": "gemini",
                     "sources": sources,
                 }
-                if not history and cache_key:
+                if not history and cache_key and not api_key:
                     if len(self._cache) >= 200:
                         self._cache.pop(next(iter(self._cache)))
                     self._cache[cache_key] = (time.time(), dict(result))

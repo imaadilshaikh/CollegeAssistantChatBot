@@ -10,7 +10,9 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-DB_PATH = Path(__file__).resolve().parent / "memory" / "chats.db"
+from app.config import CONFIG
+
+DB_PATH = CONFIG.chats_db_path
 
 
 class ChatMemoryStore:
@@ -31,6 +33,7 @@ class ChatMemoryStore:
                 """
                 CREATE TABLE IF NOT EXISTS sessions (
                     id TEXT PRIMARY KEY,
+                    client_id TEXT NOT NULL DEFAULT '',
                     title TEXT NOT NULL,
                     summary TEXT NOT NULL DEFAULT '',
                     created_at TEXT NOT NULL,
@@ -60,25 +63,36 @@ class ChatMemoryStore:
                 );
                 """
             )
+            cols = {r[1] for r in conn.execute("PRAGMA table_info(sessions)").fetchall()}
+            if "client_id" not in cols:
+                conn.execute("ALTER TABLE sessions ADD COLUMN client_id TEXT NOT NULL DEFAULT ''")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_sessions_client_id ON sessions(client_id, updated_at)")
 
     @staticmethod
     def _now() -> str:
         return datetime.now(timezone.utc).isoformat()
 
-    def create_session(self, session_id: str | None = None, title: str = "New Chat") -> dict:
+    def create_session(self, session_id: str | None = None, title: str = "New Chat", client_id: str = "") -> dict:
         sid = (session_id or "").strip() or f"jh_{uuid.uuid4().hex[:10]}"
+        cid = (client_id or "").strip()
         now = self._now()
         with self._connect() as conn:
             existing = conn.execute("SELECT * FROM sessions WHERE id = ?", (sid,)).fetchone()
             if existing:
-                return dict(existing)
+                if existing["client_id"] == cid:
+                    return dict(existing)
+                # Collision with another user's session_id: allocate a fresh private session_id
+                sid = f"jh_{uuid.uuid4().hex[:10]}"
             conn.execute(
-                "INSERT INTO sessions (id, title, summary, created_at, updated_at) VALUES (?, ?, '', ?, ?)",
-                (sid, title, now, now),
+                "INSERT INTO sessions (id, client_id, title, summary, created_at, updated_at) VALUES (?, ?, ?, '', ?, ?)",
+                (sid, cid, title, now, now),
             )
-        return {"id": sid, "title": title, "summary": "", "created_at": now, "updated_at": now}
+        return {"id": sid, "client_id": cid, "title": title, "summary": "", "created_at": now, "updated_at": now}
 
-    def list_sessions(self, limit: int = 40) -> list[dict]:
+    def list_sessions(self, client_id: str = "", limit: int = 40) -> list[dict]:
+        cid = (client_id or "").strip()
+        if not cid:
+            return []
         with self._connect() as conn:
             rows = conn.execute(
                 """
@@ -86,30 +100,41 @@ class ChatMemoryStore:
                        COUNT(m.id) AS message_count
                 FROM sessions s
                 LEFT JOIN messages m ON m.session_id = s.id
+                WHERE s.client_id = ?
                 GROUP BY s.id
                 ORDER BY s.updated_at DESC
                 LIMIT ?
                 """,
-                (limit,),
+                (cid, limit),
             ).fetchall()
         return [dict(r) for r in rows]
 
-    def get_session(self, session_id: str) -> dict | None:
+    def get_session(self, session_id: str, client_id: str = "") -> dict | None:
+        cid = (client_id or "").strip()
+        if not cid:
+            return None
         with self._connect() as conn:
-            row = conn.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
+            row = conn.execute(
+                "SELECT * FROM sessions WHERE id = ? AND client_id = ?",
+                (session_id, cid),
+            ).fetchone()
         return dict(row) if row else None
 
-    def get_messages(self, session_id: str, limit: int = 200) -> list[dict]:
+    def get_messages(self, session_id: str, client_id: str = "", limit: int = 200) -> list[dict]:
+        cid = (client_id or "").strip()
+        if not cid:
+            return []
         with self._connect() as conn:
             rows = conn.execute(
                 """
-                SELECT id, session_id, role, text, category, score, confidence, created_at
-                FROM messages
-                WHERE session_id = ?
-                ORDER BY id ASC
+                SELECT m.id, m.session_id, m.role, m.text, m.category, m.score, m.confidence, m.created_at
+                FROM messages m
+                INNER JOIN sessions s ON s.id = m.session_id
+                WHERE m.session_id = ? AND s.client_id = ?
+                ORDER BY m.id ASC
                 LIMIT ?
                 """,
-                (session_id, limit),
+                (session_id, cid, limit),
             ).fetchall()
         return [dict(r) for r in rows]
 
@@ -121,11 +146,14 @@ class ChatMemoryStore:
         category: str | None = None,
         score: float = 0.0,
         confidence: str | None = None,
-    ) -> None:
+        client_id: str = "",
+    ) -> str:
         now = self._now()
-        session = self.get_session(session_id)
+        cid = (client_id or "").strip()
+        session = self.get_session(session_id, client_id=cid)
         if not session:
-            session = self.create_session(session_id=session_id)
+            session = self.create_session(session_id=session_id, client_id=cid)
+            session_id = session["id"]
 
         with self._connect() as conn:
             conn.execute(
@@ -140,20 +168,25 @@ class ChatMemoryStore:
                 clean = " ".join(text.split())
                 new_title = clean[:48] + ("..." if len(clean) > 48 else "")
             conn.execute(
-                "UPDATE sessions SET title = ?, updated_at = ? WHERE id = ?",
-                (new_title, now, session_id),
+                "UPDATE sessions SET title = ?, updated_at = ? WHERE id = ? AND client_id = ?",
+                (new_title, now, session_id, cid),
             )
+        return session_id
 
-    def update_summary(self, session_id: str, summary: str) -> None:
+    def update_summary(self, session_id: str, summary: str, client_id: str = "") -> None:
+        cid = (client_id or "").strip()
         with self._connect() as conn:
             conn.execute(
-                "UPDATE sessions SET summary = ?, updated_at = ? WHERE id = ?",
-                (summary.strip(), self._now(), session_id),
+                "UPDATE sessions SET summary = ?, updated_at = ? WHERE id = ? AND client_id = ?",
+                (summary.strip(), self._now(), session_id, cid),
             )
 
-    def delete_session(self, session_id: str) -> None:
+    def delete_session(self, session_id: str, client_id: str = "") -> None:
+        cid = (client_id or "").strip()
+        if not cid:
+            return
         with self._connect() as conn:
-            conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
+            conn.execute("DELETE FROM sessions WHERE id = ? AND client_id = ?", (session_id, cid))
 
     def add_feedback(
         self,

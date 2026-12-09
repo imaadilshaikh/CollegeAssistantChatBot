@@ -21,28 +21,17 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-ROOT_DIR = Path(__file__).resolve().parent
-CSV_PATH = ROOT_DIR / "jamia_hamdard_data.csv"
-DB_PATH = ROOT_DIR / "memory" / "embeddings.db"
-EMBED_MODEL = "gemini-embedding-001"
-EMBED_DIMS = 768
+from app.config import CONFIG, load_env_var
+
+CSV_PATH = CONFIG.csv_path
+DB_PATH = CONFIG.embeddings_db_path
+EMBED_MODEL = CONFIG.embed_model
+EMBED_DIMS = CONFIG.embed_dims
 SSL_CTX = ssl.create_default_context()
 
 
 def _load_env_key() -> str:
-    key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if key:
-        return key
-    env_file = ROOT_DIR / ".env"
-    if env_file.is_file():
-        for line in env_file.read_text(encoding="utf-8", errors="ignore").splitlines():
-            line = line.strip()
-            if not line or line.startswith("#") or "=" not in line:
-                continue
-            k, v = line.split("=", 1)
-            if k.strip() == "GEMINI_API_KEY":
-                return v.strip().strip('"').strip("'")
-    return ""
+    return load_env_var("GEMINI_API_KEY")
 
 
 def _normalize(vals: list[float]) -> array.array:
