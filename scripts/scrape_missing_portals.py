@@ -30,7 +30,9 @@ def _fetch_bytes(url: str, timeout: int = 20) -> tuple[str, bytes]:
 
 
 def _chunk_text(text: str, max_chars: int = 1400) -> list[str]:
-    text = re.sub(r"\n{3,}", "\n\n", text).strip()
+    clean_lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in text.splitlines()]
+    clean_lines = [ln for ln in clean_lines if ln]
+    text = "\n".join(clean_lines)
     if len(text) <= max_chars:
         return [text] if len(text) >= 60 else []
     chunks: list[str] = []
@@ -123,7 +125,15 @@ def crawl_domain(
         parser.feed(html)
         title = re.sub(r"\s+", " ", "".join(parser.title_parts)).strip() or parsed.netloc
         body = re.sub(r"[ \t]+", " ", "\n".join(parser.text_parts)).strip()
-        return url, title, body, parser.pdf_links, parser.links
+        raw_pdfs = re.findall(r"https?://[A-Za-z0-9_./%:-]+?\.pdf", html, re.I)
+        combined_pdfs = list(parser.pdf_links)
+        known_urls = {u for _, u in combined_pdfs}
+        for rp in raw_pdfs:
+            if rp not in known_urls:
+                known_urls.add(rp)
+                name = urllib.parse.unquote(rp.rsplit("/", 1)[-1]).replace(".pdf", "").replace("-", " ")
+                combined_pdfs.append((name, rp))
+        return url, title, body, combined_pdfs, parser.links
 
     with ThreadPoolExecutor(max_workers=8) as pool:
         futs = [pool.submit(_process_page, u) for u in urls_to_fetch]
@@ -186,14 +196,17 @@ def crawl_domain(
 def main() -> None:
     print("Fetching HIMSR sitemap URLs...")
     himsr_sitemaps = [
-        "https://www.himsr.co.in/page-sitemap.xml",
-        "https://www.himsr.co.in/courseslist-sitemap.xml",
         "https://www.himsr.co.in/admission_ug-sitemap.xml",
         "https://www.himsr.co.in/admission_pg-sitemap.xml",
+        "https://www.himsr.co.in/page-sitemap.xml",
+        "https://www.himsr.co.in/courseslist-sitemap.xml",
         "https://www.himsr.co.in/department-sitemap.xml",
         "https://www.himsr.co.in/download-sitemap.xml",
     ]
-    himsr_seeds = _fetch_sitemap_urls(himsr_sitemaps, limit=130)
+    himsr_seeds = [
+        "https://www.himsr.co.in/admission-exam",
+        "https://www.himsr.co.in/mbbs-admission",
+    ] + _fetch_sitemap_urls(himsr_sitemaps, limit=150)
     print(f"  -> Found {len(himsr_seeds)} HIMSR URLs from sitemaps. Crawling...")
     himsr_rows = crawl_domain(
         "https://www.himsr.co.in/",
