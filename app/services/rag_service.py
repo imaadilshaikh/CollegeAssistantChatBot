@@ -282,6 +282,11 @@ class JamiaHamdardBot:
                         boost += 0.45
                     elif "schedule" in title_low or "exam" in title_low:
                         boost += 0.20
+                if any(k in q_low for k in ("mbbs", "himsr", "medical", "neet")):
+                    if "himsr.co.in" in rec["url"].lower():
+                        boost += 0.35
+                        if any(k in content_lower for k in ("mbbs", "150", "14,00", "1400000", "mcc", "neet", "md", "ms", "admission")):
+                            boost += 0.15
                 if any(k in q_low for k in ("fee", "fees", "cost", "money", "tuition")):
                     title_low = rec["title"].lower()
                     has_fee_nums = bool(re.search(r"\b\d{5,6}\b", content_lower))
@@ -527,16 +532,16 @@ class JamiaHamdardBot:
             return "Urdu (Arabic/Urdu script)"
         if re.search(r"[\u0900-\u097F]", question):
             return "Hindi (Devanagari script)"
-        hinglish_markers = {
-            "kya", "hai", "hain", "ki", "ka", "ke", "ko", "mein", "me", "aur",
-            "kitni", "kitna", "kaise", "kaha", "kahan", "kab", "batao", "bataye",
-            "bataiye", "chahiye", "milega", "hota", "hoti", "karna", "kar", "ke",
-            "liye", "liye", "nahi", "nhi", "kyu", "kyun", "kiska", "kiski",
-            "konsa", "kaunsa", "wala", "wali", "wale", "de", "do", "dedo",
-            "puch", "raha", "rahi", "mera", "meri", "hum", "aap", "tum",
+        strong_hinglish = {
+            "kya", "hai", "hain", "mein", "aur", "kitni", "kitna", "kaise",
+            "kaha", "kahan", "kab", "batao", "bataye", "bataiye", "chahiye",
+            "milega", "hota", "hoti", "karna", "nahi", "nhi", "kyu", "kyun",
+            "kiska", "kiski", "konsa", "kaunsa", "wala", "wali", "wale",
+            "dedo", "puch", "raha", "rahi", "mera", "meri",
         }
+        weak_hinglish = {"ki", "ka", "ke", "ko", "kar", "liye", "hum", "aap", "tum"}
         words = set(re.findall(r"[a-z]+", question.lower()))
-        if words & hinglish_markers:
+        if (words & strong_hinglish) or len(words & weak_hinglish) >= 2:
             return "Casual Hinglish (Hindi in Latin/English script with everyday English words)"
         return "English"
 
