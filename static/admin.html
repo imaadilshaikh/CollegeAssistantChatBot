@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jamia Hamdard Chatbot · Admin Dashboard</title>
+  <link rel="icon" type="image/jpeg" href="/favicon.jpg" />
+  <link rel="shortcut icon" href="/favicon.ico" />
+  <link rel="apple-touch-icon" href="/favicon.jpg" />
+  <link rel="stylesheet" href="/styles.css" />
+  <style>
+    html, body { overflow: auto !important; overflow-y: auto !important; height: auto !important; min-height: 100vh; }
+    .admin-wrap { max-width: 1120px; margin: 20px auto; padding: 0 16px 40px; }
+    .login-card { max-width: 420px; margin: 48px auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 24px; box-shadow: var(--shadow-md); }
+    .login-card h2 { margin: 0 0 6px; }
+    .login-card p { margin: 0 0 18px; color: var(--text-muted); font-size: 0.88rem; }
+    .form-col { display: flex; flex-direction: column; gap: 12px; }
+    .form-col label { display: flex; flex-direction: column; gap: 5px; font-size: 0.84rem; font-weight: 600; }
+    .form-col input, .form-col select { padding: 10px 12px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface-alt); color: var(--text); font-family: inherit; }
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 20px; }
+    .stat-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 14px; box-shadow: var(--shadow-sm); }
+    .stat-card .lbl { font-size: 0.75rem; color: var(--text-muted); font-weight: 600; text-transform: uppercase; }
+    .stat-card .val { font-size: 1.5rem; font-weight: 700; margin-top: 4px; color: var(--primary); }
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 16px; margin-bottom: 16px; box-shadow: var(--shadow-sm); }
+    .panel h3 { margin: 0 0 12px; font-size: 1rem; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; min-width: 460px; }
+    th, td { border-bottom: 1px solid var(--border); padding: 9px 10px; text-align: left; vertical-align: top; }
+    th { color: var(--text-muted); font-size: 0.74rem; text-transform: uppercase; }
+    .err-msg { color: var(--danger); font-size: 0.84rem; margin-top: 6px; }
+    .upload-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    .upload-row input[type="file"] { flex: 1; min-width: 200px; max-width: 100%; }
+    @media (max-width: 640px) {
+      .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .upload-row { flex-direction: column; align-items: stretch; }
+      .upload-row select, .upload-row button { width: 100%; }
+      .login-card { margin: 24px auto; padding: 20px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge"><img src="/jh-logo.png" alt="Jamia Hamdard Logo" /></div>
+      <div class="brand-text">
+        <h1>Jamia Hamdard</h1>
+        <p class="subtitle">Chatbot Admin Dashboard</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <a href="/" class="btn btn-outline btn-sm">← Back to Chat</a>
+      <button id="logoutBtn" class="btn btn-outline btn-sm hidden" type="button">Logout</button>
+    </div>
+  </header>
+
+  <main class="admin-wrap">
+    <!-- Login View -->
+    <section id="loginView" class="login-card">
+      <h2>Admin Sign In</h2>
+      <p>Sign in with your administrator credentials.</p>
+      <form id="loginForm" class="form-col">
+        <label>
+          <span>Username</span>
+          <input id="adminUser" type="text" required autocomplete="username" />
+        </label>
+        <label>
+          <span>Password</span>
+          <input id="adminPass" type="password" required autocomplete="current-password" />
+        </label>
+        <button class="btn btn-primary" type="submit">Sign In</button>
+        <div id="loginError" class="err-msg hidden"></div>
+      </form>
+    </section>
+
+    <!-- Dashboard View -->
+    <section id="dashView" class="hidden">
+      <div class="stats-grid" id="statsGrid"></div>
+
+      <div class="panel">
+        <h3>Sync Website &amp; Repository PYQPs</h3>
+        <div class="upload-row">
+          <button id="syncBtn" class="btn btn-primary" type="button">Sync Repository PYQPs Now</button>
+          <span id="syncStatus" style="font-size:0.84rem;color:var(--text-muted);">Refresh latest question papers from repository.jamiahamdard.ac.in</span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>Upload New Jamia Hamdard PDF (Hot-Reloads Chatbot)</h3>
+        <form id="uploadForm" class="upload-row">
+          <input id="pdfFile" type="file" accept=".pdf" required />
+          <select id="pdfCategory">
+            <option value="Admissions & Prospectus">Admissions &amp; Prospectus</option>
+            <option value="Fees & Scholarships">Fees &amp; Scholarships</option>
+            <option value="Examinations">Examinations</option>
+            <option value="Academics & Courses">Academics &amp; Courses</option>
+            <option value="Notices & Events">Notices &amp; Events</option>
+            <option value="Hostel & Facilities">Hostel &amp; Facilities</option>
+            <option value="Official Documents">Official Documents</option>
+          </select>
+          <button class="btn btn-primary" type="submit">Upload &amp; Index PDF</button>
+        </form>
+        <p id="uploadStatus" style="margin:8px 0 0;font-size:0.84rem;color:var(--text-muted);"></p>
+      </div>
+
+      <div class="panel">
+        <h3>Recent Feedback (👍 / 👎)</h3>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead><tr><th>Rating</th><th>Category</th><th>Question</th><th>Answer Snippet</th></tr></thead>
+            <tbody id="feedbackBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>Recent Student Questions</h3>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead><tr><th>Question</th><th>Session</th><th>Time</th></tr></thead>
+            <tbody id="questionsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>Student Enquiries (Ask Office)</h3>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead><tr><th>Name</th><th>Email</th><th>Topic</th><th>Question</th></tr></thead>
+            <tbody id="enquiriesBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const TOKEN_KEY = "jh_admin_token";
+    const loginView = document.getElementById("loginView");
+    const dashView = document.getElementById("dashView");
+    const logoutBtn = document.getElementById("logoutBtn");
+    const loginError = document.getElementById("loginError");
+
+    function esc(s) {
+      return String(s || "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+    }
+
+    async function loadDashboard() {
+      const token = localStorage.getItem(TOKEN_KEY);
+      if (!token) {
+        loginView.classList.remove("hidden");
+        dashView.classList.add("hidden");
+        logoutBtn.classList.add("hidden");
+        return;
+      }
+
+      const res = await fetch("/api/admin/dashboard", {
+        headers: { "Authorization": "Bearer " + token }
+      });
+      if (!res.ok) {
+        localStorage.removeItem(TOKEN_KEY);
+        loginView.classList.remove("hidden");
+        dashView.classList.add("hidden");
+        logoutBtn.classList.add("hidden");
+        return;
+      }
+
+      const data = await res.json();
+      loginView.classList.add("hidden");
+      dashView.classList.remove("hidden");
+      logoutBtn.classList.remove("hidden");
+
+      const ds = data.dataset || {};
+      const an = data.analytics || {};
+      document.getElementById("statsGrid").innerHTML = `
+        <div class="stat-card"><div class="lbl">Knowledge Chunks</div><div class="val">${ds.total_chunks || 0}</div></div>
+        <div class="stat-card"><div class="lbl">Pages &amp; PDFs</div><div class="val">${ds.unique_pages || 0}</div></div>
+        <div class="stat-card"><div class="lbl">Chat Sessions</div><div class="val">${an.total_sessions || 0}</div></div>
+        <div class="stat-card"><div class="lbl">Questions Asked</div><div class="val">${an.total_questions || 0}</div></div>
+        <div class="stat-card"><div class="lbl">Helpful (👍)</div><div class="val">${an.thumbs_up || 0}</div></div>
+        <div class="stat-card"><div class="lbl">Needs Fix (👎)</div><div class="val">${an.thumbs_down || 0}</div></div>
+      `;
+
+      const fbRows = (an.recent_feedback || []).map(f => `
+        <tr>
+          <td>${f.rating > 0 ? "👍" : "👎"}</td>
+          <td>${esc(f.category || "-")}</td>
+          <td>${esc(f.question)}</td>
+          <td>${esc((f.answer || "").slice(0, 140))}...</td>
+        </tr>
+      `).join("");
+      document.getElementById("feedbackBody").innerHTML = fbRows || '<tr><td colspan="4">No feedback yet.</td></tr>';
+
+      const qRows = (an.recent_questions || []).map(q => `
+        <tr>
+          <td>${esc(q.question)}</td>
+          <td>${esc(q.session_title || "-")}</td>
+          <td>${esc((q.created_at || "").slice(0, 16).replace("T", " "))}</td>
+        </tr>
+      `).join("");
+      document.getElementById("questionsBody").innerHTML = qRows || '<tr><td colspan="3">No questions yet.</td></tr>';
+
+      const eRows = (data.enquiries || []).map(e => `
+        <tr>
+          <td>${esc(e.name)}</td>
+          <td>${esc(e.email || "-")}</td>
+          <td>${esc(e.topic)}</td>
+          <td>${esc(e.question)}</td>
+        </tr>
+      `).join("");
+      document.getElementById("enquiriesBody").innerHTML = eRows || '<tr><td colspan="4">No enquiries logged.</td></tr>';
+    }
+
+    document.getElementById("loginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      loginError.classList.add("hidden");
+      const username = document.getElementById("adminUser").value.trim();
+      const password = document.getElementById("adminPass").value;
+      const res = await fetch("/api/admin/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        loginError.textContent = data.error || "Login failed";
+        loginError.classList.remove("hidden");
+        return;
+      }
+      localStorage.setItem(TOKEN_KEY, data.token);
+      document.getElementById("syncBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("syncBtn");
+      const statusEl = document.getElementById("syncStatus");
+      btn.disabled = true;
+      statusEl.textContent = "Starting sync...";
+      const res = await fetch("/api/admin/sync", {
+        method: "POST",
+        headers: { "Authorization": "Bearer " + localStorage.getItem(TOKEN_KEY) },
+      });
+      const data = await res.json();
+      statusEl.textContent = data.message || "Running...";
+
+      const poll = setInterval(async () => {
+        const sRes = await fetch("/api/admin/sync-status", {
+          headers: { "Authorization": "Bearer " + localStorage.getItem(TOKEN_KEY) },
+        });
+        const sData = await sRes.json();
+        statusEl.textContent = sData.message || sData.status;
+        if (sData.status !== "running") {
+          clearInterval(poll);
+          btn.disabled = false;
+          if (sData.status === "done") loadDashboard();
+        }
+      }, 2500);
+    });
+
+    loadDashboard();
+    });
+
+    logoutBtn.addEventListener("click", async () => {
+      const token = localStorage.getItem(TOKEN_KEY);
+      if (token) {
+        await fetch("/api/admin/logout", { method: "POST", headers: { "Authorization": "Bearer " + token } });
+      }
+      localStorage.removeItem(TOKEN_KEY);
+      document.getElementById("syncBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("syncBtn");
+      const statusEl = document.getElementById("syncStatus");
+      btn.disabled = true;
+      statusEl.textContent = "Starting sync...";
+      const res = await fetch("/api/admin/sync", {
+        method: "POST",
+        headers: { "Authorization": "Bearer " + localStorage.getItem(TOKEN_KEY) },
+      });
+      const data = await res.json();
+      statusEl.textContent = data.message || "Running...";
+
+      const poll = setInterval(async () => {
+        const sRes = await fetch("/api/admin/sync-status", {
+          headers: { "Authorization": "Bearer " + localStorage.getItem(TOKEN_KEY) },
+        });
+        const sData = await sRes.json();
+        statusEl.textContent = sData.message || sData.status;
+        if (sData.status !== "running") {
+          clearInterval(poll);
+          btn.disabled = false;
+          if (sData.status === "done") loadDashboard();
+        }
+      }, 2500);
+    });
+
+    loadDashboard();
+    });
+
+    document.getElementById("uploadForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fileInput = document.getElementById("pdfFile");
+      const statusEl = document.getElementById("uploadStatus");
+      const file = fileInput.files[0];
+      if (!file) return;
+      statusEl.textContent = "Uploading and extracting PDF text...";
+
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const b64 = String(reader.result).split(",")[1] || "";
+        const res = await fetch("/api/admin/upload-pdf", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": "Bearer " + localStorage.getItem(TOKEN_KEY),
+          },
+          body: JSON.stringify({
+            filename: file.name,
+            category: document.getElementById("pdfCategory").value,
+            data_base64: b64,
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          statusEl.textContent = "Error: " + (data.error || "Upload failed");
+          return;
+        }
+        statusEl.textContent = `Uploaded "${data.title}" (${data.added_chunks} chunks added, total ${data.total_chunks}).`;
+        fileInput.value = "";
+        document.getElementById("syncBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("syncBtn");
+      const statusEl = document.getElementById("syncStatus");
+      btn.disabled = true;
+      statusEl.textContent = "Starting sync...";
+      const res = await fetch("/api/admin/sync", {
+        method: "POST",
+        headers: { "Authorization": "Bearer " + localStorage.getItem(TOKEN_KEY) },
+      });
+      const data = await res.json();
+      statusEl.textContent = data.message || "Running...";
+
+      const poll = setInterval(async () => {
+        const sRes = await fetch("/api/admin/sync-status", {
+          headers: { "Authorization": "Bearer " + localStorage.getItem(TOKEN_KEY) },
+        });
+        const sData = await sRes.json();
+        statusEl.textContent = sData.message || sData.status;
+        if (sData.status !== "running") {
+          clearInterval(poll);
+          btn.disabled = false;
+          if (sData.status === "done") loadDashboard();
+        }
+      }, 2500);
+    });
+
+    loadDashboard();
+      };
+      reader.readAsDataURL(file);
+    });
+
+    document.getElementById("syncBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("syncBtn");
+      const statusEl = document.getElementById("syncStatus");
+      btn.disabled = true;
+      statusEl.textContent = "Starting sync...";
+      const res = await fetch("/api/admin/sync", {
+        method: "POST",
+        headers: { "Authorization": "Bearer " + localStorage.getItem(TOKEN_KEY) },
+      });
+      const data = await res.json();
+      statusEl.textContent = data.message || "Running...";
+
+      const poll = setInterval(async () => {
+        const sRes = await fetch("/api/admin/sync-status", {
+          headers: { "Authorization": "Bearer " + localStorage.getItem(TOKEN_KEY) },
+        });
+        const sData = await sRes.json();
+        statusEl.textContent = sData.message || sData.status;
+        if (sData.status !== "running") {
+          clearInterval(poll);
+          btn.disabled = false;
+          if (sData.status === "done") loadDashboard();
+        }
+      }, 2500);
+    });
+
+    loadDashboard();
+  </script>
+</body>
+</html>
