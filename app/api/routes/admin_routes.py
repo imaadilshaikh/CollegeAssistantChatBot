@@ -185,6 +185,21 @@ def handle_admin_upload_pdf(handler: BaseHTTPRequestHandler, state: AppState, _p
     })
 
 
+def handle_admin_delete_questions(handler: BaseHTTPRequestHandler, state: AppState, _parsed: ParseResult) -> None:
+    if not _require_admin(handler, state):
+        return
+    data = read_json_body(handler)
+    if data is None:
+        send_error(handler, "Invalid or empty JSON body")
+        return
+    raw_ids = data.get("ids")
+    if not isinstance(raw_ids, list) or not raw_ids:
+        send_error(handler, "Please select at least one question to delete.")
+        return
+    deleted = state.memory.delete_questions(raw_ids[:200])
+    send_json(handler, {"status": "deleted", "deleted_count": deleted})
+
+
 ADMIN_ROUTES = {
     ("POST", "/api/admin/login"): handle_admin_login,
     ("POST", "/api/admin/logout"): handle_admin_logout,
@@ -192,4 +207,5 @@ ADMIN_ROUTES = {
     ("GET", "/api/admin/dashboard"): handle_admin_dashboard,
     ("POST", "/api/admin/sync"): handle_admin_sync,
     ("POST", "/api/admin/upload-pdf"): handle_admin_upload_pdf,
+    ("POST", "/api/admin/delete-questions"): handle_admin_delete_questions,
 }

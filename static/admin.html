@@ -85,10 +85,19 @@
       </div>
 
       <div class="panel">
-        <h3>Recent Student Questions</h3>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+          <h3 style="margin:0;">Recent Student Questions</h3>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.82rem;cursor:pointer;">
+              <input type="checkbox" id="selectAllQuestions" />
+              <span>Select All</span>
+            </label>
+            <button id="deleteQuestionsBtn" class="btn btn-outline btn-sm btn-danger-hover" type="button" disabled>Delete Selected</button>
+          </div>
+        </div>
         <div style="overflow-x:auto;">
           <table>
-            <thead><tr><th>Question</th><th>Session</th><th>Time</th></tr></thead>
+            <thead><tr><th style="width:36px;"></th><th>Question</th><th>Session</th><th>Time</th></tr></thead>
             <tbody id="questionsBody"></tbody>
           </table>
         </div>

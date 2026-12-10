@@ -82,6 +82,7 @@ class ChatMemoryStore:
                     client_id TEXT NOT NULL DEFAULT '',
                     title TEXT NOT NULL,
                     summary TEXT NOT NULL DEFAULT '',
+                    user_deleted INTEGER NOT NULL DEFAULT 0,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
                 )
@@ -129,10 +130,14 @@ class ChatMemoryStore:
                 )
                 """,
             )
-            if not self.is_postgres:
+            if self.is_postgres:
+                self._exec(conn, "ALTER TABLE sessions ADD COLUMN IF NOT EXISTS user_deleted INTEGER NOT NULL DEFAULT 0")
+            else:
                 cols = {r[1] for r in conn.execute("PRAGMA table_info(sessions)").fetchall()}
                 if "client_id" not in cols:
                     conn.execute("ALTER TABLE sessions ADD COLUMN client_id TEXT NOT NULL DEFAULT ''")
+                if "user_deleted" not in cols:
+                    conn.execute("ALTER TABLE sessions ADD COLUMN user_deleted INTEGER NOT NULL DEFAULT 0")
             self._exec(conn, "CREATE INDEX IF NOT EXISTS idx_messages_session_id ON messages(session_id, id)")
             self._exec(conn, "CREATE INDEX IF NOT EXISTS idx_sessions_client_id ON sessions(client_id, updated_at)")
 
@@ -169,7 +174,7 @@ class ChatMemoryStore:
                        COUNT(m.id) AS message_count
                 FROM sessions s
                 LEFT JOIN messages m ON m.session_id = s.id
-                WHERE s.client_id = ?
+                WHERE s.client_id = ? AND COALESCE(s.user_deleted, 0) = 0
                 GROUP BY s.id, s.title, s.summary, s.created_at, s.updated_at
                 ORDER BY s.updated_at DESC
                 LIMIT ?
@@ -185,7 +190,7 @@ class ChatMemoryStore:
         with self._conn() as conn:
             row = self._exec(
                 conn,
-                "SELECT * FROM sessions WHERE id = ? AND client_id = ?",
+                "SELECT * FROM sessions WHERE id = ? AND client_id = ? AND COALESCE(user_deleted, 0) = 0",
                 (session_id, cid),
             ).fetchone()
         return dict(row) if row else None
@@ -201,7 +206,7 @@ class ChatMemoryStore:
                 SELECT m.id, m.session_id, m.role, m.text, m.category, m.score, m.confidence, m.created_at
                 FROM messages m
                 INNER JOIN sessions s ON s.id = m.session_id
-                WHERE m.session_id = ? AND s.client_id = ?
+                WHERE m.session_id = ? AND s.client_id = ? AND COALESCE(s.user_deleted, 0) = 0
                 ORDER BY m.id ASC
                 LIMIT ?
                 """,
@@ -256,11 +261,30 @@ class ChatMemoryStore:
             )
 
     def delete_session(self, session_id: str, client_id: str = "") -> None:
+        """Soft-delete for the student UI so Admin Panel retains analytics history."""
         cid = (client_id or "").strip()
         if not cid:
             return
         with self._conn() as conn:
-            self._exec(conn, "DELETE FROM sessions WHERE id = ? AND client_id = ?", (session_id, cid))
+            self._exec(
+                conn,
+                "UPDATE sessions SET user_deleted = 1, updated_at = ? WHERE id = ? AND client_id = ?",
+                (self._now(), session_id, cid),
+            )
+
+    def delete_questions(self, msg_ids: list[int]) -> int:
+        """Permanently delete selected question rows (Admin-only)."""
+        clean_ids = [int(i) for i in msg_ids if str(i).isdigit()]
+        if not clean_ids:
+            return 0
+        placeholders = ",".join("?" for _ in clean_ids)
+        with self._conn() as conn:
+            cur = self._exec(
+                conn,
+                f"DELETE FROM messages WHERE id IN ({placeholders})",
+                tuple(clean_ids),
+            )
+            return int(cur.rowcount or 0)
 
     def add_feedback(
         self,
@@ -326,12 +350,12 @@ class ChatMemoryStore:
                 for r in self._exec(
                     conn,
                     """
-                    SELECT m.text AS question, m.created_at, s.title AS session_title
+                    SELECT m.id, m.text AS question, m.created_at, s.title AS session_title
                     FROM messages m
                     LEFT JOIN sessions s ON s.id = m.session_id
                     WHERE m.role = 'user'
                     ORDER BY m.id DESC
-                    LIMIT 20
+                    LIMIT 100
                     """,
                 ).fetchall()
             ]

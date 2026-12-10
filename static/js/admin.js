@@ -10,6 +10,8 @@
   const logoutBtn = document.getElementById("logoutBtn");
   const loginError = document.getElementById("loginError");
   const syncBtn = document.getElementById("syncBtn");
+  const selectAllQuestions = document.getElementById("selectAllQuestions");
+  const deleteQuestionsBtn = document.getElementById("deleteQuestionsBtn");
 
   function esc(str) {
     return String(str || "")
@@ -90,6 +92,7 @@
         .map(
           (q) => `
           <tr>
+            <td><input type="checkbox" class="q-check" value="${Number(q.id)}" aria-label="Select question" /></td>
             <td>${esc(q.question)}</td>
             <td>${esc(q.session_title || "-")}</td>
             <td>${esc(fmtIst(q.created_at))}</td>
@@ -98,7 +101,9 @@
         )
         .join("");
       document.getElementById("questionsBody").innerHTML =
-        qRows || '<tr><td colspan="3">No questions yet.</td></tr>';
+        qRows || '<tr><td colspan="4">No questions yet.</td></tr>';
+      if (selectAllQuestions) selectAllQuestions.checked = false;
+      updateDeleteBtnState();
 
       const eRows = (data.enquiries || [])
         .map(
@@ -132,7 +137,56 @@
         body: JSON.stringify({ username, password }),
       });
       localStorage.setItem(TOKEN_KEY, data.token);
-      loadDashboard();
+      function updateDeleteBtnState() {
+    if (!deleteQuestionsBtn) return;
+    const checked = document.querySelectorAll(".q-check:checked").length;
+    deleteQuestionsBtn.disabled = checked === 0;
+    deleteQuestionsBtn.textContent = checked > 0 ? `Delete Selected (${checked})` : "Delete Selected";
+  }
+
+  document.getElementById("questionsBody").addEventListener("change", (e) => {
+    if (e.target && e.target.classList.contains("q-check")) {
+      const all = document.querySelectorAll(".q-check");
+      const checked = document.querySelectorAll(".q-check:checked");
+      if (selectAllQuestions) {
+        selectAllQuestions.checked = all.length > 0 && checked.length === all.length;
+      }
+      updateDeleteBtnState();
+    }
+  });
+
+  if (selectAllQuestions) {
+    selectAllQuestions.addEventListener("change", () => {
+      document.querySelectorAll(".q-check").forEach((cb) => {
+        cb.checked = selectAllQuestions.checked;
+      });
+      updateDeleteBtnState();
+    });
+  }
+
+  if (deleteQuestionsBtn) {
+    deleteQuestionsBtn.addEventListener("click", async () => {
+      const ids = Array.from(document.querySelectorAll(".q-check:checked"))
+        .map((cb) => Number(cb.value))
+        .filter((n) => Number.isInteger(n) && n > 0);
+      if (!ids.length) return;
+      if (!confirm(`Delete ${ids.length} selected question(s) permanently from Admin Panel?`)) return;
+      deleteQuestionsBtn.disabled = true;
+      try {
+        await window.JHApi.requestJson("/api/admin/delete-questions", {
+          method: "POST",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ ids }),
+        });
+        await loadDashboard();
+      } catch (err) {
+        alert("Delete failed: " + (err.message || "Unknown error"));
+        updateDeleteBtnState();
+      }
+    });
+  }
+
+  loadDashboard();
     } catch (err) {
       loginError.textContent = err.message || "Login failed";
       loginError.classList.remove("hidden");
@@ -148,7 +202,56 @@
       }).catch(() => {});
     }
     localStorage.removeItem(TOKEN_KEY);
-    loadDashboard();
+    function updateDeleteBtnState() {
+    if (!deleteQuestionsBtn) return;
+    const checked = document.querySelectorAll(".q-check:checked").length;
+    deleteQuestionsBtn.disabled = checked === 0;
+    deleteQuestionsBtn.textContent = checked > 0 ? `Delete Selected (${checked})` : "Delete Selected";
+  }
+
+  document.getElementById("questionsBody").addEventListener("change", (e) => {
+    if (e.target && e.target.classList.contains("q-check")) {
+      const all = document.querySelectorAll(".q-check");
+      const checked = document.querySelectorAll(".q-check:checked");
+      if (selectAllQuestions) {
+        selectAllQuestions.checked = all.length > 0 && checked.length === all.length;
+      }
+      updateDeleteBtnState();
+    }
+  });
+
+  if (selectAllQuestions) {
+    selectAllQuestions.addEventListener("change", () => {
+      document.querySelectorAll(".q-check").forEach((cb) => {
+        cb.checked = selectAllQuestions.checked;
+      });
+      updateDeleteBtnState();
+    });
+  }
+
+  if (deleteQuestionsBtn) {
+    deleteQuestionsBtn.addEventListener("click", async () => {
+      const ids = Array.from(document.querySelectorAll(".q-check:checked"))
+        .map((cb) => Number(cb.value))
+        .filter((n) => Number.isInteger(n) && n > 0);
+      if (!ids.length) return;
+      if (!confirm(`Delete ${ids.length} selected question(s) permanently from Admin Panel?`)) return;
+      deleteQuestionsBtn.disabled = true;
+      try {
+        await window.JHApi.requestJson("/api/admin/delete-questions", {
+          method: "POST",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ ids }),
+        });
+        await loadDashboard();
+      } catch (err) {
+        alert("Delete failed: " + (err.message || "Unknown error"));
+        updateDeleteBtnState();
+      }
+    });
+  }
+
+  loadDashboard();
   });
 
   document.getElementById("uploadForm").addEventListener("submit", (e) => {
@@ -174,7 +277,56 @@
         });
         statusEl.textContent = `Uploaded "${data.title}" (${data.added_chunks} chunks added, total ${data.total_chunks}).`;
         fileInput.value = "";
-        loadDashboard();
+        function updateDeleteBtnState() {
+    if (!deleteQuestionsBtn) return;
+    const checked = document.querySelectorAll(".q-check:checked").length;
+    deleteQuestionsBtn.disabled = checked === 0;
+    deleteQuestionsBtn.textContent = checked > 0 ? `Delete Selected (${checked})` : "Delete Selected";
+  }
+
+  document.getElementById("questionsBody").addEventListener("change", (e) => {
+    if (e.target && e.target.classList.contains("q-check")) {
+      const all = document.querySelectorAll(".q-check");
+      const checked = document.querySelectorAll(".q-check:checked");
+      if (selectAllQuestions) {
+        selectAllQuestions.checked = all.length > 0 && checked.length === all.length;
+      }
+      updateDeleteBtnState();
+    }
+  });
+
+  if (selectAllQuestions) {
+    selectAllQuestions.addEventListener("change", () => {
+      document.querySelectorAll(".q-check").forEach((cb) => {
+        cb.checked = selectAllQuestions.checked;
+      });
+      updateDeleteBtnState();
+    });
+  }
+
+  if (deleteQuestionsBtn) {
+    deleteQuestionsBtn.addEventListener("click", async () => {
+      const ids = Array.from(document.querySelectorAll(".q-check:checked"))
+        .map((cb) => Number(cb.value))
+        .filter((n) => Number.isInteger(n) && n > 0);
+      if (!ids.length) return;
+      if (!confirm(`Delete ${ids.length} selected question(s) permanently from Admin Panel?`)) return;
+      deleteQuestionsBtn.disabled = true;
+      try {
+        await window.JHApi.requestJson("/api/admin/delete-questions", {
+          method: "POST",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ ids }),
+        });
+        await loadDashboard();
+      } catch (err) {
+        alert("Delete failed: " + (err.message || "Unknown error"));
+        updateDeleteBtnState();
+      }
+    });
+  }
+
+  loadDashboard();
       } catch (err) {
         statusEl.textContent = "Error: " + (err.message || "Upload failed");
       }
@@ -214,6 +366,55 @@
       } catch (err) {
         syncBtn.disabled = false;
         statusEl.textContent = "Sync error: " + err.message;
+      }
+    });
+  }
+
+  function updateDeleteBtnState() {
+    if (!deleteQuestionsBtn) return;
+    const checked = document.querySelectorAll(".q-check:checked").length;
+    deleteQuestionsBtn.disabled = checked === 0;
+    deleteQuestionsBtn.textContent = checked > 0 ? `Delete Selected (${checked})` : "Delete Selected";
+  }
+
+  document.getElementById("questionsBody").addEventListener("change", (e) => {
+    if (e.target && e.target.classList.contains("q-check")) {
+      const all = document.querySelectorAll(".q-check");
+      const checked = document.querySelectorAll(".q-check:checked");
+      if (selectAllQuestions) {
+        selectAllQuestions.checked = all.length > 0 && checked.length === all.length;
+      }
+      updateDeleteBtnState();
+    }
+  });
+
+  if (selectAllQuestions) {
+    selectAllQuestions.addEventListener("change", () => {
+      document.querySelectorAll(".q-check").forEach((cb) => {
+        cb.checked = selectAllQuestions.checked;
+      });
+      updateDeleteBtnState();
+    });
+  }
+
+  if (deleteQuestionsBtn) {
+    deleteQuestionsBtn.addEventListener("click", async () => {
+      const ids = Array.from(document.querySelectorAll(".q-check:checked"))
+        .map((cb) => Number(cb.value))
+        .filter((n) => Number.isInteger(n) && n > 0);
+      if (!ids.length) return;
+      if (!confirm(`Delete ${ids.length} selected question(s) permanently from Admin Panel?`)) return;
+      deleteQuestionsBtn.disabled = true;
+      try {
+        await window.JHApi.requestJson("/api/admin/delete-questions", {
+          method: "POST",
+          headers: authHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ ids }),
+        });
+        await loadDashboard();
+      } catch (err) {
+        alert("Delete failed: " + (err.message || "Unknown error"));
+        updateDeleteBtnState();
       }
     });
   }
