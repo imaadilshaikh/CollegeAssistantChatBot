@@ -296,7 +296,7 @@ class JamiaHamdardBot:
                             boost += 0.15
                 if any(k in q_low for k in ("fee", "fees", "cost", "money", "tuition", "seat", "seats", "intake", "course", "courses", "details")):
                     title_low = rec["title"].lower()
-                    has_fee_nums = bool(re.search(r"\b\d{4,6}\b", content_lower)) or "lakhs" in content_lower
+                    has_fee_nums = bool(re.search(r"(?:₹|\b)\d[\d,]{3,7}\b", content_lower)) or "lakhs" in content_lower
                     if ("fee" in title_low or "prospectus" in title_low) and has_fee_nums:
                         boost += 0.38
                     elif ("tenders careers distance ed" in content_lower or "employee login" in content_lower or "hahc hospital" in content_lower) and not has_fee_nums:
@@ -307,6 +307,8 @@ class JamiaHamdardBot:
                         boost -= 0.45
                     if any(k in q_low for k in ("odl", "cdoe", "distance", "online")) and "cdoe" in title_low:
                         boost += 0.55
+                        if "total fee" in content_lower or "list of odl/online" in content_lower:
+                            boost += 0.35
                     is_pg_med_query = bool(re.search(
                         r"\b(md|ms|pg|neet[\s-]?pg|obst|gyna|pediat|paediat|ortho|radio|ent|anesthes|anaesthes|ophthalm|microbiolog|pharmacolog|patholog|biochem|anatom|community\s+medicine|stipend|himsr)\b",
                         q_low,
