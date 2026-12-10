@@ -83,6 +83,7 @@ def handle_admin_dashboard(handler: BaseHTTPRequestHandler, state: AppState, _pa
             "unique_pages": bot.unique_pages,
             "categories": bot.categories,
             "vector_count": len(bot.vector_index.vectors),
+            "db_mode": "PostgreSQL (Permanent)" if state.memory.is_postgres else "SQLite (Local/Temp)",
         },
         "analytics": state.memory.get_analytics(),
         "enquiries": _read_enquiries(state),

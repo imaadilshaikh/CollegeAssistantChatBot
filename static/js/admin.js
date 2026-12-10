@@ -71,6 +71,7 @@
         <div class="stat-card"><div class="lbl">Questions Asked</div><div class="val">${an.total_questions || 0}</div></div>
         <div class="stat-card"><div class="lbl">Helpful (👍)</div><div class="val">${an.thumbs_up || 0}</div></div>
         <div class="stat-card"><div class="lbl">Needs Fix (👎)</div><div class="val">${an.thumbs_down || 0}</div></div>
+        <div class="stat-card"><div class="lbl">Database</div><div class="val" style="font-size:0.95rem;">${esc(ds.db_mode || "SQLite")}</div></div>
       `;
 
       const fbRows = (an.recent_feedback || [])
