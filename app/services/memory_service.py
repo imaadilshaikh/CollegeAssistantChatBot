@@ -1,14 +1,16 @@
 """
-memory_store.py - SQLite-backed long-term chat memory for Jamia Hamdard Chatbot.
+app/services/memory_service.py - Persistent chat memory for Jamia Hamdard Chatbot.
 
-Stores chat sessions, rolling conversation summaries, and full message history
-in memory/chats.db using Python's built-in sqlite3 module.
+Supports PostgreSQL (when `DATABASE_URL` is configured, e.g. on Render/Neon/Supabase)
+for durable cloud persistence across restarts, and falls back seamlessly to local
+SQLite (`memory/chats.db`) when `DATABASE_URL` is not set.
 """
 
-import sqlite3
-import uuid
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+import sqlite3
+import uuid
 
 from app.config import CONFIG
 
@@ -16,20 +18,58 @@ DB_PATH = CONFIG.chats_db_path
 
 
 class ChatMemoryStore:
-    def __init__(self, db_path: Path = DB_PATH):
+    def __init__(self, db_path: Path = DB_PATH, database_url: str = ""):
         self.db_path = Path(db_path)
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        raw_url = (database_url or "").strip()
+        if raw_url.startswith("postgres://"):
+            raw_url = "postgresql://" + raw_url[len("postgres://"):]
+        self.database_url = raw_url
+        self.is_postgres = bool(self.database_url)
+        if not self.is_postgres:
+            self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init_db()
 
-    def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.db_path)
-        conn.row_factory = sqlite3.Row
-        conn.execute("PRAGMA foreign_keys = ON")
-        return conn
+    @contextmanager
+    def _conn(self):
+        if self.is_postgres:
+            import psycopg2
+            from psycopg2.extras import RealDictCursor
+
+            conn = psycopg2.connect(self.database_url, cursor_factory=RealDictCursor)
+            try:
+                yield conn
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+            finally:
+                conn.close()
+        else:
+            conn = sqlite3.connect(self.db_path)
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA foreign_keys = ON")
+            try:
+                yield conn
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+            finally:
+                conn.close()
+
+    def _sql(self, query: str) -> str:
+        return query.replace("?", "%s") if self.is_postgres else query
+
+    def _exec(self, conn, query: str, params: tuple = ()):
+        cur = conn.cursor()
+        cur.execute(self._sql(query), params)
+        return cur
 
     def _init_db(self) -> None:
-        with self._connect() as conn:
-            conn.executescript(
+        id_col = "SERIAL PRIMARY KEY" if self.is_postgres else "INTEGER PRIMARY KEY AUTOINCREMENT"
+        with self._conn() as conn:
+            self._exec(
+                conn,
                 """
                 CREATE TABLE IF NOT EXISTS sessions (
                     id TEXT PRIMARY KEY,
@@ -38,35 +78,57 @@ class ChatMemoryStore:
                     summary TEXT NOT NULL DEFAULT '',
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
-                );
+                )
+                """,
+            )
+            self._exec(
+                conn,
+                f"""
                 CREATE TABLE IF NOT EXISTS messages (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    session_id TEXT NOT NULL,
+                    id {id_col},
+                    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
                     role TEXT NOT NULL,
                     text TEXT NOT NULL,
                     category TEXT,
                     score REAL DEFAULT 0,
                     confidence TEXT,
-                    created_at TEXT NOT NULL,
-                    FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
-                );
-                CREATE INDEX IF NOT EXISTS idx_messages_session_id
-                    ON messages(session_id, id);
+                    created_at TEXT NOT NULL
+                )
+                """,
+            )
+            self._exec(
+                conn,
+                f"""
                 CREATE TABLE IF NOT EXISTS feedback (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    id {id_col},
                     session_id TEXT NOT NULL,
                     question TEXT NOT NULL,
                     answer TEXT NOT NULL,
                     category TEXT,
                     rating INTEGER NOT NULL,
                     created_at TEXT NOT NULL
-                );
-                """
+                )
+                """,
             )
-            cols = {r[1] for r in conn.execute("PRAGMA table_info(sessions)").fetchall()}
-            if "client_id" not in cols:
-                conn.execute("ALTER TABLE sessions ADD COLUMN client_id TEXT NOT NULL DEFAULT ''")
-            conn.execute("CREATE INDEX IF NOT EXISTS idx_sessions_client_id ON sessions(client_id, updated_at)")
+            self._exec(
+                conn,
+                f"""
+                CREATE TABLE IF NOT EXISTS enquiries (
+                    id {id_col},
+                    name TEXT NOT NULL,
+                    email TEXT NOT NULL DEFAULT '',
+                    topic TEXT NOT NULL,
+                    question TEXT NOT NULL,
+                    timestamp TEXT NOT NULL
+                )
+                """,
+            )
+            if not self.is_postgres:
+                cols = {r[1] for r in conn.execute("PRAGMA table_info(sessions)").fetchall()}
+                if "client_id" not in cols:
+                    conn.execute("ALTER TABLE sessions ADD COLUMN client_id TEXT NOT NULL DEFAULT ''")
+            self._exec(conn, "CREATE INDEX IF NOT EXISTS idx_messages_session_id ON messages(session_id, id)")
+            self._exec(conn, "CREATE INDEX IF NOT EXISTS idx_sessions_client_id ON sessions(client_id, updated_at)")
 
     @staticmethod
     def _now() -> str:
@@ -76,14 +138,14 @@ class ChatMemoryStore:
         sid = (session_id or "").strip() or f"jh_{uuid.uuid4().hex[:10]}"
         cid = (client_id or "").strip()
         now = self._now()
-        with self._connect() as conn:
-            existing = conn.execute("SELECT * FROM sessions WHERE id = ?", (sid,)).fetchone()
+        with self._conn() as conn:
+            existing = self._exec(conn, "SELECT * FROM sessions WHERE id = ?", (sid,)).fetchone()
             if existing:
                 if existing["client_id"] == cid:
                     return dict(existing)
-                # Collision with another user's session_id: allocate a fresh private session_id
                 sid = f"jh_{uuid.uuid4().hex[:10]}"
-            conn.execute(
+            self._exec(
+                conn,
                 "INSERT INTO sessions (id, client_id, title, summary, created_at, updated_at) VALUES (?, ?, ?, '', ?, ?)",
                 (sid, cid, title, now, now),
             )
@@ -93,15 +155,16 @@ class ChatMemoryStore:
         cid = (client_id or "").strip()
         if not cid:
             return []
-        with self._connect() as conn:
-            rows = conn.execute(
+        with self._conn() as conn:
+            rows = self._exec(
+                conn,
                 """
                 SELECT s.id, s.title, s.summary, s.created_at, s.updated_at,
                        COUNT(m.id) AS message_count
                 FROM sessions s
                 LEFT JOIN messages m ON m.session_id = s.id
                 WHERE s.client_id = ?
-                GROUP BY s.id
+                GROUP BY s.id, s.title, s.summary, s.created_at, s.updated_at
                 ORDER BY s.updated_at DESC
                 LIMIT ?
                 """,
@@ -113,8 +176,9 @@ class ChatMemoryStore:
         cid = (client_id or "").strip()
         if not cid:
             return None
-        with self._connect() as conn:
-            row = conn.execute(
+        with self._conn() as conn:
+            row = self._exec(
+                conn,
                 "SELECT * FROM sessions WHERE id = ? AND client_id = ?",
                 (session_id, cid),
             ).fetchone()
@@ -124,8 +188,9 @@ class ChatMemoryStore:
         cid = (client_id or "").strip()
         if not cid:
             return []
-        with self._connect() as conn:
-            rows = conn.execute(
+        with self._conn() as conn:
+            rows = self._exec(
+                conn,
                 """
                 SELECT m.id, m.session_id, m.role, m.text, m.category, m.score, m.confidence, m.created_at
                 FROM messages m
@@ -155,8 +220,9 @@ class ChatMemoryStore:
             session = self.create_session(session_id=session_id, client_id=cid)
             session_id = session["id"]
 
-        with self._connect() as conn:
-            conn.execute(
+        with self._conn() as conn:
+            self._exec(
+                conn,
                 """
                 INSERT INTO messages (session_id, role, text, category, score, confidence, created_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -167,7 +233,8 @@ class ChatMemoryStore:
             if role == "user" and new_title == "New Chat":
                 clean = " ".join(text.split())
                 new_title = clean[:48] + ("..." if len(clean) > 48 else "")
-            conn.execute(
+            self._exec(
+                conn,
                 "UPDATE sessions SET title = ?, updated_at = ? WHERE id = ? AND client_id = ?",
                 (new_title, now, session_id, cid),
             )
@@ -175,8 +242,9 @@ class ChatMemoryStore:
 
     def update_summary(self, session_id: str, summary: str, client_id: str = "") -> None:
         cid = (client_id or "").strip()
-        with self._connect() as conn:
-            conn.execute(
+        with self._conn() as conn:
+            self._exec(
+                conn,
                 "UPDATE sessions SET summary = ?, updated_at = ? WHERE id = ? AND client_id = ?",
                 (summary.strip(), self._now(), session_id, cid),
             )
@@ -185,8 +253,8 @@ class ChatMemoryStore:
         cid = (client_id or "").strip()
         if not cid:
             return
-        with self._connect() as conn:
-            conn.execute("DELETE FROM sessions WHERE id = ? AND client_id = ?", (session_id, cid))
+        with self._conn() as conn:
+            self._exec(conn, "DELETE FROM sessions WHERE id = ? AND client_id = ?", (session_id, cid))
 
     def add_feedback(
         self,
@@ -196,8 +264,9 @@ class ChatMemoryStore:
         category: str | None,
         rating: int,
     ) -> None:
-        with self._connect() as conn:
-            conn.execute(
+        with self._conn() as conn:
+            self._exec(
+                conn,
                 """
                 INSERT INTO feedback (session_id, question, answer, category, rating, created_at)
                 VALUES (?, ?, ?, ?, ?, ?)
@@ -205,16 +274,37 @@ class ChatMemoryStore:
                 (session_id, question, answer[:800], category, 1 if rating >= 0 else -1, self._now()),
             )
 
+    def add_enquiry(self, name: str, email: str, topic: str, question: str) -> None:
+        with self._conn() as conn:
+            self._exec(
+                conn,
+                """
+                INSERT INTO enquiries (name, email, topic, question, timestamp)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (name, email, topic, question, self._now()),
+            )
+
+    def list_enquiries(self, limit: int = 50) -> list[dict]:
+        with self._conn() as conn:
+            rows = self._exec(
+                conn,
+                "SELECT id, name, email, topic, question, timestamp FROM enquiries ORDER BY id DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
     def get_analytics(self) -> dict:
-        with self._connect() as conn:
-            total_sessions = conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0]
-            total_questions = conn.execute("SELECT COUNT(*) FROM messages WHERE role = 'user'").fetchone()[0]
-            thumbs_up = conn.execute("SELECT COUNT(*) FROM feedback WHERE rating > 0").fetchone()[0]
-            thumbs_down = conn.execute("SELECT COUNT(*) FROM feedback WHERE rating < 0").fetchone()[0]
+        with self._conn() as conn:
+            total_sessions = list(self._exec(conn, "SELECT COUNT(*) AS cnt FROM sessions").fetchone().values())[0] if self.is_postgres else self._exec(conn, "SELECT COUNT(*) FROM sessions").fetchone()[0]
+            total_questions = list(self._exec(conn, "SELECT COUNT(*) AS cnt FROM messages WHERE role = 'user'").fetchone().values())[0] if self.is_postgres else self._exec(conn, "SELECT COUNT(*) FROM messages WHERE role = 'user'").fetchone()[0]
+            thumbs_up = list(self._exec(conn, "SELECT COUNT(*) AS cnt FROM feedback WHERE rating > 0").fetchone().values())[0] if self.is_postgres else self._exec(conn, "SELECT COUNT(*) FROM feedback WHERE rating > 0").fetchone()[0]
+            thumbs_down = list(self._exec(conn, "SELECT COUNT(*) AS cnt FROM feedback WHERE rating < 0").fetchone().values())[0] if self.is_postgres else self._exec(conn, "SELECT COUNT(*) FROM feedback WHERE rating < 0").fetchone()[0]
 
             top_cats = [
                 dict(r)
-                for r in conn.execute(
+                for r in self._exec(
+                    conn,
                     """
                     SELECT COALESCE(category, 'General') AS category, COUNT(*) AS count
                     FROM messages
@@ -222,12 +312,13 @@ class ChatMemoryStore:
                     GROUP BY category
                     ORDER BY count DESC
                     LIMIT 8
-                    """
+                    """,
                 ).fetchall()
             ]
             recent_questions = [
                 dict(r)
-                for r in conn.execute(
+                for r in self._exec(
+                    conn,
                     """
                     SELECT m.text AS question, m.created_at, s.title AS session_title
                     FROM messages m
@@ -235,18 +326,19 @@ class ChatMemoryStore:
                     WHERE m.role = 'user'
                     ORDER BY m.id DESC
                     LIMIT 20
-                    """
+                    """,
                 ).fetchall()
             ]
             recent_feedback = [
                 dict(r)
-                for r in conn.execute(
+                for r in self._exec(
+                    conn,
                     """
                     SELECT id, question, answer, category, rating, created_at
                     FROM feedback
                     ORDER BY id DESC
                     LIMIT 25
-                    """
+                    """,
                 ).fetchall()
             ]
 

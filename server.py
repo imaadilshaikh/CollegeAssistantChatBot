@@ -35,16 +35,17 @@ def main() -> None:
 
     try:
         bot = JamiaHamdardBot(CONFIG.csv_path, model=CONFIG.gemini_model)
-        memory = ChatMemoryStore(CONFIG.chats_db_path)
+        memory = ChatMemoryStore(CONFIG.chats_db_path, database_url=CONFIG.database_url)
     except Exception as exc:
         print(f"Failed to initialize application services: {exc}", file=sys.stderr)
         sys.exit(1)
 
+    db_mode = "PostgreSQL" if memory.is_postgres else "SQLite"
     state = AppState(bot=bot, memory=memory, config=CONFIG)
     server = CleanHTTPServer((args.host, args.port), make_handler(state))
     print(
         f"Jamia Hamdard Chatbot running at http://{args.host}:{args.port} "
-        f"({len(bot.records)} chunks from {bot.unique_pages} pages, Modular API & SQLite ready)"
+        f"({len(bot.records)} chunks from {bot.unique_pages} pages, Modular API & {db_mode} ready)"
     )
     try:
         server.serve_forever()

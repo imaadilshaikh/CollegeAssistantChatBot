@@ -73,6 +73,10 @@ class AppConfig:
         return load_env_var("ADMIN_PASSWORD")
 
     @property
+    def database_url(self) -> str:
+        return load_env_var("DATABASE_URL")
+
+    @property
     def default_host(self) -> str:
         return os.environ.get("HOST", "0.0.0.0" if os.environ.get("PORT") else "127.0.0.1")
 

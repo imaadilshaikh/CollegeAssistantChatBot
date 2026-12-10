@@ -5,10 +5,8 @@ Handles health checks, chat Q&A, eligibility checks, knowledge-base browsing,
 session memory CRUD, feedback, and office enquiry submissions.
 """
 
-from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler
-import json
 import threading
 from urllib.parse import ParseResult, parse_qs
 
@@ -237,18 +235,12 @@ def handle_enquiry(handler: BaseHTTPRequestHandler, state: AppState, _parsed: Pa
         send_error(handler, "Please enter your question.")
         return
 
-    entry = {
-        "timestamp": datetime.now(timezone.utc).isoformat(),
-        "name": name or "Anonymous Student",
-        "email": email,
-        "topic": topic,
-        "question": question,
-    }
-    enq_file = state.config.enquiries_file
-    enq_file.parent.mkdir(parents=True, exist_ok=True)
-    with state.file_lock:
-        with enq_file.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    state.memory.add_enquiry(
+        name=name or "Anonymous Student",
+        email=email,
+        topic=topic,
+        question=question,
+    )
 
     send_json(handler, {
         "status": "received",

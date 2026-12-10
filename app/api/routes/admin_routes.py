@@ -33,20 +33,7 @@ def _require_admin(handler: BaseHTTPRequestHandler, state: AppState) -> bool:
 
 
 def _read_enquiries(state: AppState, limit: int = 50) -> list[dict]:
-    enq_file = state.config.enquiries_file
-    if not enq_file.is_file():
-        return []
-    items: list[dict] = []
-    for line in enq_file.read_text(encoding="utf-8", errors="ignore").splitlines():
-        stripped = line.strip()
-        if not stripped:
-            continue
-        try:
-            items.append(json.loads(stripped))
-        except json.JSONDecodeError:
-            continue
-    items.reverse()
-    return items[:limit]
+    return state.memory.list_enquiries(limit=limit)
 
 
 def _chunk_pdf_text(text: str, max_chars: int = 1400) -> list[str]:
