@@ -16,6 +16,7 @@ import urllib.request
 from pypdf import PdfReader
 
 from app.config import CONFIG
+from app.utils import chunk_text
 from scripts.scrape_website import PageParser, SKIP_EXTENSIONS
 
 SSL_CTX = ssl.create_default_context()
@@ -152,7 +153,7 @@ def crawl_domain(
                     seen_pdfs.add(p_url)
                     pdf_candidates.append((p_title, p_url))
             cat = _infer_category(url, title, body)
-            for idx, ch in enumerate(_chunk_text(body), start=1):
+            for idx, ch in enumerate(chunk_text(body, min_chars=60), start=1):
                 records.append({
                     "category": cat,
                     "title": title[:160],
@@ -178,7 +179,7 @@ def crawl_domain(
             if len(full_pdf) < 60:
                 continue
             cat = _infer_category(p_url, p_title, full_pdf)
-            for idx, ch in enumerate(_chunk_text(full_pdf), start=1):
+            for idx, ch in enumerate(chunk_text(full_pdf, min_chars=60), start=1):
                 records.append({
                     "category": cat,
                     "title": f"PDF: {p_title[:140]}",

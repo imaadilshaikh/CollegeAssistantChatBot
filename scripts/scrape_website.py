@@ -274,7 +274,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Scrape jamiahamdard.ac.in into CSV")
     parser.add_argument("--max-pages", type=int, default=350, help="Maximum HTML pages to crawl")
     parser.add_argument("--workers", type=int, default=10, help="Concurrent fetch workers")
-    parser.add_argument("--output", default="jamia_hamdard_data.csv", help="Output CSV path")
+    from app.config import CONFIG
+    parser.add_argument("--output", default=str(CONFIG.csv_path), help="Output CSV path")
     args = parser.parse_args()
 
     records = crawl(max_pages=args.max_pages, workers=args.workers)

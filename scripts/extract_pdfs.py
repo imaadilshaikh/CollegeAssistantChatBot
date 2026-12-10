@@ -13,7 +13,10 @@ from pathlib import Path
 
 from pypdf import PdfReader
 
-CSV_PATH = Path(__file__).resolve().parent / "jamia_hamdard_data.csv"
+from app.config import CONFIG
+from app.utils import chunk_text
+
+CSV_PATH = CONFIG.csv_path
 SSL_CTX = ssl.create_default_context()
 USER_AGENT = "Mozilla/5.0 (compatible; JamiaHamdardBot/1.0)"
 

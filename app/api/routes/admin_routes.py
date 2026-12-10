@@ -22,6 +22,7 @@ from pypdf import PdfReader
 from app.api.http_utils import extract_bearer_token, get_client_ip, read_json_body, send_error, send_json
 from app.services.rag_service import JamiaHamdardBot
 from app.state import AppState
+from app.utils import chunk_text
 
 
 def _require_admin(handler: BaseHTTPRequestHandler, state: AppState) -> bool:
@@ -34,25 +35,6 @@ def _require_admin(handler: BaseHTTPRequestHandler, state: AppState) -> bool:
 
 def _read_enquiries(state: AppState, limit: int = 50) -> list[dict]:
     return state.memory.list_enquiries(limit=limit)
-
-
-def _chunk_pdf_text(text: str, max_chars: int = 1400) -> list[str]:
-    if len(text) <= max_chars:
-        return [text]
-    chunks: list[str] = []
-    cur: list[str] = []
-    cur_len = 0
-    for line in text.splitlines():
-        if cur_len + len(line) + 1 > max_chars and cur:
-            chunks.append("\n".join(cur))
-            cur = [line]
-            cur_len = len(line)
-        else:
-            cur.append(line)
-            cur_len += len(line) + 1
-    if cur:
-        chunks.append("\n".join(cur))
-    return chunks
 
 
 def handle_admin_login(handler: BaseHTTPRequestHandler, state: AppState, _parsed: ParseResult) -> None:
@@ -155,7 +137,7 @@ def handle_admin_upload_pdf(handler: BaseHTTPRequestHandler, state: AppState, _p
                 txt = re.sub(r"[ \t]+", " ", txt)
                 pages_text.append(f"[Page {idx}]\n{txt}")
         full_text = "\n".join(pages_text)
-        chunks = _chunk_pdf_text(full_text) if len(full_text) > 40 else []
+        chunks = chunk_text(full_text) if len(full_text) > 40 else []
     except Exception as exc:
         send_error(handler, f"Failed to parse PDF: {exc}")
         return

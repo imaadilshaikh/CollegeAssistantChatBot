@@ -14,6 +14,9 @@ from app.api.http_utils import send_error, serve_static_file
 from app.api.routes.admin_routes import ADMIN_ROUTES
 from app.api.routes.chat_routes import CHAT_ROUTES
 from app.state import AppState
+from app.utils import get_logger
+
+LOGGER = get_logger("api")
 
 ROUTE_TABLE = {
     **CHAT_ROUTES,
@@ -44,7 +47,7 @@ def make_handler(state: AppState):
                 try:
                     handler_fn(self, state, parsed)
                 except Exception as exc:
-                    print(f"[ERROR] {method} {path}: {exc}")
+                    LOGGER.exception("Unhandled error in %s %s: %s", method, path, exc)
                     send_error(self, "Internal server error", status=HTTPStatus.INTERNAL_SERVER_ERROR)
                 return
 

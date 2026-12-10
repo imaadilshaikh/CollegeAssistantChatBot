@@ -30,14 +30,14 @@
     }
   }
 
-  const STORAGE_KEY = "campusassist_chat_v2";
-  const THEME_KEY = "campusassist_theme";
-  const SESSION_KEY = "campusassist_session_id";
+  const THEME_KEY = "jh_theme";
+  const SESSION_KEY = "jh_session_id";
 
-  let sessionId = localStorage.getItem(SESSION_KEY);
+  let sessionId = (window.JHState && window.JHState.get().sessionId) || localStorage.getItem(SESSION_KEY);
   if (!sessionId) {
     sessionId = "user_" + Math.random().toString(36).slice(2, 10);
-    localStorage.setItem(SESSION_KEY, sessionId);
+    if (window.JHState) window.JHState.setSessionId(sessionId);
+    else localStorage.setItem(SESSION_KEY, sessionId);
   }
 
   const POPULAR_QUESTIONS = [

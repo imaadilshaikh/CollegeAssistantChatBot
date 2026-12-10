@@ -65,6 +65,12 @@ class ChatMemoryStore:
         cur.execute(self._sql(query), params)
         return cur
 
+    def _scalar(self, conn, query: str, params: tuple = ()) -> int:
+        row = self._exec(conn, query, params).fetchone()
+        if row is None:
+            return 0
+        return int(list(row.values())[0] if self.is_postgres else row[0])
+
     def _init_db(self) -> None:
         id_col = "SERIAL PRIMARY KEY" if self.is_postgres else "INTEGER PRIMARY KEY AUTOINCREMENT"
         with self._conn() as conn:
@@ -296,10 +302,10 @@ class ChatMemoryStore:
 
     def get_analytics(self) -> dict:
         with self._conn() as conn:
-            total_sessions = list(self._exec(conn, "SELECT COUNT(*) AS cnt FROM sessions").fetchone().values())[0] if self.is_postgres else self._exec(conn, "SELECT COUNT(*) FROM sessions").fetchone()[0]
-            total_questions = list(self._exec(conn, "SELECT COUNT(*) AS cnt FROM messages WHERE role = 'user'").fetchone().values())[0] if self.is_postgres else self._exec(conn, "SELECT COUNT(*) FROM messages WHERE role = 'user'").fetchone()[0]
-            thumbs_up = list(self._exec(conn, "SELECT COUNT(*) AS cnt FROM feedback WHERE rating > 0").fetchone().values())[0] if self.is_postgres else self._exec(conn, "SELECT COUNT(*) FROM feedback WHERE rating > 0").fetchone()[0]
-            thumbs_down = list(self._exec(conn, "SELECT COUNT(*) AS cnt FROM feedback WHERE rating < 0").fetchone().values())[0] if self.is_postgres else self._exec(conn, "SELECT COUNT(*) FROM feedback WHERE rating < 0").fetchone()[0]
+            total_sessions = self._scalar(conn, "SELECT COUNT(*) AS cnt FROM sessions")
+            total_questions = self._scalar(conn, "SELECT COUNT(*) AS cnt FROM messages WHERE role = 'user'")
+            thumbs_up = self._scalar(conn, "SELECT COUNT(*) AS cnt FROM feedback WHERE rating > 0")
+            thumbs_down = self._scalar(conn, "SELECT COUNT(*) AS cnt FROM feedback WHERE rating < 0")
 
             top_cats = [
                 dict(r)
