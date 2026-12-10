@@ -30,32 +30,6 @@ def _fetch_bytes(url: str, timeout: int = 20) -> tuple[str, bytes]:
         return ctype, resp.read()
 
 
-def _chunk_text(text: str, max_chars: int = 1400) -> list[str]:
-    clean_lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in text.splitlines()]
-    clean_lines = [ln for ln in clean_lines if ln]
-    text = "\n".join(clean_lines)
-    if len(text) <= max_chars:
-        return [text] if len(text) >= 60 else []
-    chunks: list[str] = []
-    cur: list[str] = []
-    cur_len = 0
-    for line in text.splitlines():
-        if cur_len + len(line) + 1 > max_chars and cur:
-            joined = "\n".join(cur).strip()
-            if len(joined) >= 60:
-                chunks.append(joined)
-            cur = [line]
-            cur_len = len(line)
-        else:
-            cur.append(line)
-            cur_len += len(line) + 1
-    if cur:
-        joined = "\n".join(cur).strip()
-        if len(joined) >= 60:
-            chunks.append(joined)
-    return chunks
-
-
 def _infer_category(url: str, title: str, text: str) -> str:
     blob = f"{url} {title} {text[:400]}".lower()
     if "fee" in blob or "scholarship" in blob:

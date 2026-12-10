@@ -141,7 +141,8 @@ def handle_chat(handler: BaseHTTPRequestHandler, state: AppState, _parsed: Parse
     ) or state.memory.create_session(session_id=requested_sid or None, client_id=cid)
     session_id = session["id"]
     all_msgs = state.memory.get_messages(session_id, client_id=cid)
-    history = data.get("history") if isinstance(data.get("history"), list) else all_msgs[-10:]
+    raw_hist = data.get("history")
+    history = [m for m in raw_hist[-10:] if isinstance(m, dict)] if isinstance(raw_hist, list) else all_msgs[-10:]
     summary = session.get("summary", "")
 
     bot = state.bot
