@@ -303,6 +303,10 @@ class JamiaHamdardBot:
                         boost -= 0.25
                     if ("cme" in title_low or "workshop" in title_low or "conducted a" in content_lower) and not has_fee_nums:
                         boost -= 0.18
+                    if "/gid000" in content_lower:
+                        boost -= 0.45
+                    if any(k in q_low for k in ("odl", "cdoe", "distance", "online")) and "cdoe" in title_low:
+                        boost += 0.55
                     is_pg_med_query = bool(re.search(
                         r"\b(md|ms|pg|neet[\s-]?pg|obst|gyna|pediat|paediat|ortho|radio|ent|anesthes|anaesthes|ophthalm|microbiolog|pharmacolog|patholog|biochem|anatom|community\s+medicine|stipend|himsr)\b",
                         q_low,
