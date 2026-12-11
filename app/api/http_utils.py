@@ -16,7 +16,6 @@ _CLIENT_ID_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 
 STATIC_ALIASES = {
     "favicon.ico": "assets/favicon.ico",
-    "favicon.jpg": "assets/favicon.jpg",
     "jh-logo.png": "assets/jh-logo.png",
     "styles.css": "css/styles.css",
     "app.js": "js/app.js",
